@@ -1,0 +1,70 @@
+diff --git a/src/lerobot/policies/smolvla/configuration_smolvla.py b/src/lerobot/policies/smolvla/configuration_smolvla.py
+index a6d612d..fbfce76 100644
+--- a/src/lerobot/policies/smolvla/configuration_smolvla.py
++++ b/src/lerobot/policies/smolvla/configuration_smolvla.py
+@@ -107,6 +107,10 @@ class SmolVLAConfig(PreTrainedConfig):
+     compile_model: bool = False  # Whether to use torch.compile for model optimization
+     compile_mode: str = "max-autotune"  # Torch compile mode
+ 
++    # --- Cognition token ---
++    use_cognition_token: bool = False
++    cog_init_std: float = 1.0
++
+     def __post_init__(self):
+         super().__post_init__()
+ 
+diff --git a/src/lerobot/policies/smolvla/modeling_smolvla.py b/src/lerobot/policies/smolvla/modeling_smolvla.py
+index d9ddaad..527768f 100644
+--- a/src/lerobot/policies/smolvla/modeling_smolvla.py
++++ b/src/lerobot/policies/smolvla/modeling_smolvla.py
+@@ -571,6 +571,12 @@ class VLAFlowMatching(nn.Module):
+             self.vlm_with_expert.expert_hidden_size, self.vlm_with_expert.expert_hidden_size
+         )
+ 
++        if getattr(self.config, "use_cognition_token", False):
++            # Learnable cognition token c, one vector of the VLM hidden size.
++            # Registered on this module so it trains, is saved in model.safetensors, and loads at eval.
++            hidden = self.vlm_with_expert.config.text_config.hidden_size
++            self.cog_token = nn.Parameter(torch.randn(1, 1, hidden) * self.config.cog_init_std)
++
+         self.set_requires_grad()
+         self.fake_image_token = self.vlm_with_expert.processor.tokenizer.fake_image_token_id
+         self.global_image_token = self.vlm_with_expert.processor.tokenizer.global_image_token_id
+@@ -694,6 +700,16 @@ class VLAFlowMatching(nn.Module):
+ 
+         att_masks = att_masks.expand(bsize, -1)
+ 
++        if getattr(self, "cog_token", None) is not None:
++            # Cognition token c: appended LAST, so it is always the final prefix position
++            # (after any padding; padded slots are already masked out by pad_masks).
++            # att mask = 1: V/L/state cannot attend to c, while c attends to everything before it.
++            cog = self.cog_token.to(dtype=embs.dtype, device=embs.device).expand(bsize, 1, -1)
++            embs = torch.cat([embs, cog], dim=1)
++            ones = torch.ones(bsize, 1, dtype=torch.bool, device=embs.device)
++            pad_masks = torch.cat([pad_masks, ones], dim=1)
++            att_masks = torch.cat([att_masks, ones], dim=1)
++
+         return embs, pad_masks, att_masks
+ 
+     def embed_suffix(self, noisy_actions, timestep):
+@@ -760,6 +776,11 @@ class VLAFlowMatching(nn.Module):
+ 
+         att_2d_masks = make_att_2d_masks(pad_masks, att_masks)
+         position_ids = torch.cumsum(pad_masks, dim=1) - 1
++        if getattr(self, "cog_token", None) is not None:
++            # Bottleneck: action-expert (suffix) rows may read the prefix ONLY at the cognition
++            # token (the last prefix column). They still attend to the whole suffix.
++            _plen = prefix_pad_masks.shape[1]
++            att_2d_masks[:, _plen:, : _plen - 1] = False
+         (_, suffix_out), _ = self.vlm_with_expert.forward(
+             attention_mask=att_2d_masks,
+             position_ids=position_ids,
+@@ -843,6 +864,8 @@ class VLAFlowMatching(nn.Module):
+         suffix_att_2d_masks = make_att_2d_masks(suffix_pad_masks, suffix_att_masks)
+ 
+         full_att_2d_masks = torch.cat([prefix_pad_2d_masks, suffix_att_2d_masks], dim=2)
++        if getattr(self, "cog_token", None) is not None:
++            full_att_2d_masks[:, :, : prefix_len - 1] = False
+         prefix_offsets = torch.sum(prefix_pad_masks, dim=-1)[:, None]
+         position_ids = prefix_offsets + torch.cumsum(suffix_pad_masks, dim=1) - 1
+ 

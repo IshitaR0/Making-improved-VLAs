@@ -1,0 +1,6 @@
+run,slurm_job,gpu_slice,batch_size,step_time_s,peak_gpu_mem_gb,total_time,note
+baseline training 100K,7085,1g.24gb,32,0.586,6.74,16:14:41,"measured, full run"
+cognition training 100K,18410,2g.48gb,32,0.285,6.78,07:52:04,"from log timestamps; slice differs from baseline, NOT comparable"
+cognition smoke test timing (300 steps),18407,2g.48gb,32,0.282,6.78,,short run
+"same-slice timing, cognition OFF (300 steps)",,1g.24gb,32,0.6,6.74,,"reported by user; 100K extrapolation 16.7 h is arithmetic, not a run"
+"same-slice timing, cognition ON (300 steps)",,1g.24gb,32,0.602,6.78,,"reported by user; steps 100-200; +0.3% vs OFF, within run-to-run variation"

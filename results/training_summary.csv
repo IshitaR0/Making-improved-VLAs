@@ -1,0 +1,5 @@
+step_label,baseline_train_loss,cognition_train_loss,note
+5K,0.46-0.47,0.48-0.49,"labels are rounded (about steps 4,600-5,400)"
+25K,about 0.32,about 0.36,
+50K,about 0.316,about 0.352,
+100K,0.315,0.352,final

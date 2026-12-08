@@ -1,0 +1,5 @@
+suite,success_pct,source
+libero_spatial,90,"Shukor et al. 2025, arXiv:2506.01844, Table 2, SmolVLA 0.45B"
+libero_object,96,"Shukor et al. 2025, arXiv:2506.01844, Table 2, SmolVLA 0.45B"
+libero_goal,92,"Shukor et al. 2025, arXiv:2506.01844, Table 2, SmolVLA 0.45B"
+libero_10,71,"Shukor et al. 2025, arXiv:2506.01844, Table 2, SmolVLA 0.45B"
